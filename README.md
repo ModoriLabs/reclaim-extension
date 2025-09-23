@@ -19,7 +19,8 @@ The extension follows a modular architecture with three main layers:
 
 **Core Components Layer:**
 - **Network Filter**: Analyzes requests, extracts data, and processes responses
-- **Proof Generator**: Integrates with snarkjs for zero-knowledge proof creation
+- **Proof Generator**: Integrates with snarkjs and Noir circuits for zero-knowledge proof creation
+- **Noir Circuit Adapter**: Provides seamless integration with Noir zero-knowledge circuits
 - **Provider Handlers**: Custom JavaScript files (providerId.js) for provider-specific logic
 
 **Integration:**
@@ -45,17 +46,22 @@ The extension follows a modular architecture with three main layers:
    npm install
    ```
 
-3. **Development mode** (with hot reload):
+3. **Download and setup Noir circuits**:
+   ```bash
+   node download-circuits.js
+   ```
+
+4. **Development mode** (with hot reload):
    ```bash
    npm run dev
    ```
 
-4. **Production build**:
+5. **Production build**:
    ```bash
    npm run build
    ```
 
-5. **Load in browser**:
+6. **Load in browser**:
    - **Chrome**: Navigate to `chrome://extensions/` → Enable Developer Mode → Load Unpacked → Select `build/` folder
    - **Firefox**: Navigate to `about:debugging` → This Firefox → Load Temporary Add-on → Select any file in `build/`
 
@@ -251,7 +257,7 @@ class NetworkFilter {
 
 ### 2. Proof Generator (`src/utils/proofGenerator.js`)
 
-Handles zero-knowledge proof creation using snarkjs:
+Handles zero-knowledge proof creation using snarkjs and Noir circuits:
 
 ```javascript
 class ProofGenerator {
@@ -260,6 +266,78 @@ class ProofGenerator {
     // Add support for different proof systems
   }
 }
+```
+
+### 3. Noir Circuit Adapter (`src/utils/noir-adapter.js`)
+
+Provides seamless integration with Noir zero-knowledge circuits:
+
+```javascript
+import { noirAdapter } from './utils/noir-adapter';
+
+// Initialize a Noir circuit
+await noirAdapter.initializeCircuit('aes-gcm', circuitBytecode);
+
+// Generate proof using Noir
+const proof = await noirAdapter.generateProof('aes-gcm', {
+  encryptedData: new Uint8Array([...]),
+  key: new Uint8Array([...]),
+  iv: new Uint8Array([...]),
+  tag: new Uint8Array([...]),
+  expectedPlaintextHash: new Uint8Array([...])
+});
+
+// Verify proof
+const isValid = await noirAdapter.verifyProof('aes-gcm', proof.proof);
+```
+
+## 🔐 Noir Circuit Integration
+
+The extension now supports Noir zero-knowledge circuits for enhanced cryptographic proof generation. This integration provides:
+
+- **AES-GCM Decryption Verification**: Prove knowledge of encrypted data without revealing the plaintext
+- **Modular Circuit Architecture**: Easy integration of new Noir circuits
+- **Seamless API**: Unified interface for both snarkjs and Noir proof systems
+
+### Circuit Files
+
+Noir circuits are located in `src/circuits/noir/` and include:
+- `aes_128_ctr.json`: Circuit bytecode for AES-128-CTR decryption verification
+- `aes_256_ctr.json`: Circuit bytecode for AES-256-CTR decryption verification
+- `chacha20.json`: Circuit bytecode for ChaCha20 decryption verification
+- Additional circuits can be added following the same pattern
+
+### Chrome Extension Integration
+
+The Noir circuits integrate seamlessly with the Chrome extension architecture:
+
+1. **Offscreen Document**: Noir proof generation runs in an offscreen document (`src/offscreen/offscreen.js`) to avoid blocking the main thread
+2. **Message Passing**: The extension uses Chrome's message passing API to communicate between content scripts, background scripts, and the offscreen document
+3. **Proof Generation Flow**:
+   ```
+   Content Script → Background Script → Offscreen Document → Noir Circuit → Proof
+   ```
+
+### Usage in Chrome Extension Context
+
+```javascript
+// In background script or content script
+chrome.runtime.sendMessage({
+  type: 'GENERATE_NOIR_PROOF',
+  circuitName: 'aes_128_ctr',
+  inputs: {
+    encryptedData: new Uint8Array([...]),
+    key: new Uint8Array([...]),
+    iv: new Uint8Array([...]),
+    expectedPlaintextHash: new Uint8Array([...])
+  }
+}, (response) => {
+  if (response.success) {
+    console.log('Proof generated:', response.proof);
+  } else {
+    console.error('Proof generation failed:', response.error);
+  }
+});
 ```
 
 ### 3. Provider System (`src/providers/`)
@@ -330,6 +408,33 @@ npm run build
 npm run package
 ```
 
+## 🧪 Testing
+
+Run the test suite:
+
+```bash
+npm test
+```
+
+For coverage reports:
+
+```bash
+npm run test:coverage
+```
+
+### Testing Noir Circuits
+
+The test suite includes comprehensive tests for Noir circuit integration:
+
+- **Unit Tests**: Test individual circuit operations and adapter functions
+- **Integration Tests**: Verify end-to-end proof generation and verification
+- **Mock Environment**: Simulate Chrome extension environment for testing
+
+```bash
+# Run specific Noir adapter tests
+npm test -- noir-adapter.test.js
+```
+
 ### Browser-Specific Considerations
 
 The template includes polyfills for Node.js modules to ensure compatibility:
@@ -347,39 +452,137 @@ The template includes polyfills for Node.js modules to ensure compatibility:
 3. Test thoroughly across target browsers
 4. Submit to respective extension stores
 
-## 🔒 Security & Privacy
+## 📚 API Reference
 
-- **Zero-Knowledge Proofs**: Data verification without exposure
-- **Local Processing**: Sensitive operations happen locally
-- **Minimal Permissions**: Only essential browser permissions requested
-- **Secure Storage**: Encrypted local storage for sensitive data
+### Core Classes
 
-## 🤝 Contributing to the Template
+#### `ProofGenerator`
 
-We welcome contributions that improve the template for all developers:
+Handles zero-knowledge proof generation:
 
-1. Fork the repository
-2. Create a feature branch
-3. Add comprehensive tests
-4. Update documentation
-5. Submit a pull request
+```javascript
+const generator = new ProofGenerator();
+const proof = await generator.generateProof(data, config);
+```
 
-## 📚 Resources & Documentation
+#### `NoirAdapter`
 
-- [Reclaim Protocol Documentation](https://docs.reclaimprotocol.org)
-- [Browser Extension APIs](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions)
-- [snarkjs Documentation](https://github.com/iden3/snarkjs)
+Provides Noir circuit integration:
 
-## 🆘 Support & Community
+```javascript
+import { noirAdapter } from './utils/noir-adapter';
 
-- **Issues**: [GitHub Issues](https://github.com/your-org/reclaim-extension-template/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/your-org/reclaim-extension-template/discussions)  
-- **Documentation**: [Full Documentation Site](https://docs.reclaimprotocol.org/extensions)
+// Initialize circuit
+await noirAdapter.initializeCircuit('aes_128_ctr', circuitBytecode);
+
+// Generate proof
+const proof = await noirAdapter.generateProof('aes_128_ctr', inputs);
+
+// Verify proof
+const isValid = await noirAdapter.verifyProof('aes_128_ctr', proof.proof);
+
+// Get circuit info
+const info = noirAdapter.getCircuitInfo('aes_128_ctr');
+```
+
+### Message API for Chrome Extension
+
+#### Noir Proof Generation
+
+```javascript
+// Send message to generate Noir proof
+chrome.runtime.sendMessage({
+  type: 'GENERATE_NOIR_PROOF',
+  circuitName: 'aes_128_ctr',
+  inputs: {
+    encryptedData: Uint8Array,
+    key: Uint8Array,
+    iv: Uint8Array,
+    expectedPlaintextHash: Uint8Array
+  }
+});
+
+// Response format
+{
+  success: boolean,
+  proof?: {
+    proof: Uint8Array,
+    publicInputs: Uint8Array[]
+  },
+  error?: string
+}
+```
+## 🧪 Testing
+
+### Running Integration Tests
+
+To run the comprehensive Noir circuit integration tests:
+
+```bash
+node test-noir-integration.js
+```
+
+**What this test covers:**
+- ✅ AES-128-CTR encryption and proof generation
+- ✅ AES-256-CTR encryption and proof generation  
+- ✅ ChaCha20 encryption and proof generation
+- ✅ Zero-knowledge proof verification for all algorithms
+- ✅ Circuit initialization and cleanup
+
+### 📊 Performance Benchmarking
+
+For comprehensive performance analysis of Noir circuits:
+
+```bash
+# Quick performance check
+./docs/benchmark/run-benchmark.sh quick
+
+# Full comprehensive benchmark
+./docs/benchmark/run-benchmark.sh full
+
+# Algorithm-specific benchmark
+./docs/benchmark/run-benchmark.sh algorithm --algorithm aes-128-ctr
+
+# Memory stress test
+./docs/benchmark/run-benchmark.sh memory
+```
+
+**Benchmark features:**
+- 🚀 **Algorithm Comparison**: Performance analysis across AES-128-CTR, AES-256-CTR, and ChaCha20
+- 📈 **Scalability Testing**: Data size impact analysis (256B to 64KB)
+- 🧠 **Memory Profiling**: Peak memory usage and garbage collection analysis
+- ⚡ **Concurrency Testing**: Parallel processing performance evaluation
+- 📋 **Detailed Reports**: Comprehensive performance reports with recommendations
+- 🎯 **CI/CD Integration**: Automated performance regression detection
+
+**Performance thresholds:**
+- **Excellent**: < 100ms proof generation
+- **Good**: 100-500ms proof generation
+- **Acceptable**: 500ms-2s proof generation
+
+For detailed benchmark documentation, see [`docs/benchmark/README.md`](docs/benchmark/README.md).
+
+**Expected output:**
+```
+Starting Noir integration test...
+Available circuits: [ 'aes_128_ctr', 'aes_256_ctr', 'chacha20' ]
+
+=== Testing AES-128-CTR ===
+✓ AES-128-CTR test completed successfully!
+
+=== Testing AES-256-CTR ===
+✓ AES-256-CTR test completed successfully!
+
+=== Testing ChaCha20 ===
+✓ ChaCha20 test completed successfully!
+
+All tests completed successfully!
+Cleanup completed, exiting...
+```
+
+> **Note:** The test automatically handles circuit cleanup and process termination. Each test generates real cryptographic proofs and verifies them using the Noir proving system.
 
 ## 📄 License
 
 MIT License - see [LICENSE](LICENSE) file for details.
 
----
-
-**🚀 Ready to build your privacy-preserving browser extension? Start by forking this template and customizing it for your use case!**
